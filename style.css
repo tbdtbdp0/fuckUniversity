@@ -483,6 +483,7 @@ body.laser-on #scroller { cursor: crosshair; -webkit-user-select: none; user-sel
 svg.ink { position: absolute; left: 0; top: 0; width: 100px; height: 100px; overflow: visible; pointer-events: none; z-index: 2; }
 svg.ink .ink-hl { opacity: .38; mix-blend-mode: multiply; }
 body.ink-hidden svg.ink { display: none; }
+.ink-ring { position: fixed; z-index: 50; pointer-events: none; display: none; border-radius: 50%; border: 1.5px solid rgba(60,60,70,.7); background: rgba(255,255,255,.35); box-shadow: 0 0 0 1px rgba(255,255,255,.8); }
 .sblk.has-fold:not(.open) > svg.ink { display: none; }
 body.ink-on #scroller { cursor: crosshair; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 body.ink-on .study .space { outline: 1px dashed #cfccc3; outline-offset: -1px; }

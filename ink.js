@@ -16,7 +16,8 @@ const Ink = {
   on: false, tool: 'pen', finger: false, show: true,
   pen: { c: INK_COLORS[0], w: 2.5 },   // 굵기: px
   hl: { c: HL_COLORS[0], w: 18 },
-  eraserR: 12,                         // 지우개 반지름 (px)
+  eraserR: 12,                         // 지우개 반지름 (화면 px)
+  eraseMode: 'part',                   // 'part' 닿은 부분만 · 'stroke' 닿은 획 통째로
   cur: null, ate: false, blocked: false,
 
   init() {
@@ -33,7 +34,7 @@ const Ink = {
       if (this.cur) this.end(); // 다른 손가락·펜이 끼어들면 앞 획은 마무리
       this.ate = true;
       e.preventDefault(); // 글자 선택 대신 그리기
-      if (this.tool === 'eraser') { this.cur = { pid: e.pointerId, erase: true, hit: 0 }; this.erase(e); return; }
+      if (this.tool === 'eraser') { this.cur = { pid: e.pointerId, erase: true, hit: 0, last: null }; this.ring(e); this.erase(e); return; }
       const el = this.blockAt(e.clientX, e.clientY);
       if (!el) return;
       if (el.classList.contains('has-fold') && !el.classList.contains('open')) { toast('접힌 블록은 펼친 뒤에 필기하세요'); return; }
@@ -47,6 +48,7 @@ const Ink = {
     });
     addEventListener('pointermove', e => {
       const c = this.cur;
+      if (this.on && this.tool === 'eraser' && e.pointerType !== 'touch') this.ring(e); // 지우개 크기 미리 보기
       if (!c || e.pointerId !== c.pid) return;
       const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
       if (c.erase) { (evs.length ? evs : [e]).forEach(ev => this.erase(ev)); return; }
@@ -74,7 +76,7 @@ const Ink = {
     });
   },
   savePrefs() {
-    try { localStorage.setItem('sn-ink', JSON.stringify({ tool: this.tool, finger: this.finger, show: this.show, pen: this.pen, hl: this.hl, eraserR: this.eraserR })); } catch (e) { /* ignore */ }
+    try { localStorage.setItem('sn-ink', JSON.stringify({ tool: this.tool, finger: this.finger, show: this.show, pen: this.pen, hl: this.hl, eraserR: this.eraserR, eraseMode: this.eraseMode })); } catch (e) { /* ignore */ }
   },
 
   /* ---------- 좌표 ---------- */
@@ -117,7 +119,7 @@ const Ink = {
     const c = this.cur;
     this.cur = null;
     if (!c) return;
-    if (c.erase) { if (c.hit) { Editor.touch(); Editor.commit(); } return; }
+    if (c.erase) { this.ring(null); if (c.hit) { Editor.touch(); Editor.commit(); this.updateUndo(); } return; }
     if (!c.st.p.length) { if (c.path) c.path.remove(); return; }
     this.setD(c.path, c.st);
     (c.b.ink || (c.b.ink = [])).push(c.st);
@@ -131,19 +133,63 @@ const Ink = {
     this.updateUndo();
   },
 
-  /* ---------- 지우개: 닿은 획을 통째로 지움 ---------- */
+  /* ---------- 지우개: 닿은 부분만(part) 또는 닿은 획 통째로(stroke) ---------- */
   erase(e) {
+    const c = this.cur, R = this.eraserR, to = [e.clientX, e.clientY];
+    // 빨리 움직여도 건너뛰는 곳이 없게, 지난 위치부터 반지름의 절반 간격으로 채움
+    const pts = [];
+    if (c.last) {
+      const d = Math.hypot(to[0] - c.last[0], to[1] - c.last[1]), n = Math.max(1, Math.ceil(d / Math.max(2, R / 2)));
+      for (let i = 1; i <= n; i++) pts.push([c.last[0] + (to[0] - c.last[0]) * i / n, c.last[1] + (to[1] - c.last[1]) * i / n]);
+    } else pts.push(to);
+    c.last = to;
     for (const el of $$('#page > .sblk')) {
       const b = S.note.blocks.find(x => x.id === el.dataset.id);
       if (!b || !b.ink || !b.ink.length) continue;
       if (el.classList.contains('has-fold') && !el.classList.contains('open')) continue;
-      const [x, y, k] = this.toLocal(el, e.clientX, e.clientY), rad = this.eraserR * k;
-      const keep = b.ink.filter(s => !this.hits(s, x, y, rad));
-      if (keep.length === b.ink.length) continue;
-      b.ink = keep;
-      this.cur.hit++;
+      const r = this.layer(el).getBoundingClientRect(), k = 100 / Math.max(.01, r.width), rad = R * k;
+      let ink = b.ink, changed = false;
+      for (const [cx, cy] of pts) {
+        const x = (cx - r.left) * k, y = (cy - r.top) * k, next = [];
+        for (const s of ink) {
+          if (!this.hits(s, x, y, rad)) { next.push(s); continue; }
+          changed = true;
+          if (this.eraseMode === 'part') next.push(...this.cut(s, x, y, rad));
+        }
+        ink = next;
+      }
+      if (!changed) continue;
+      b.ink = ink;
+      c.hit++;
       this.redrawBlock(el, b);
     }
+  },
+  // 획에서 지우개 원 안에 든 부분을 잘라내고 남은 조각들을 돌려줌
+  cut(s, x, y, rad) {
+    const p = s.p, r = rad + s.w / 2, step = Math.max(.8, rad / 3), dense = [];
+    // 점 사이가 멀면 중간 점을 채워서 원 크기만큼만 깔끔하게 잘리게
+    for (let i = 0; i < p.length; i += 3) {
+      if (i) {
+        const ax = p[i - 3], ay = p[i - 2], ap = p[i - 1], d = Math.hypot(p[i] - ax, p[i + 1] - ay), n = Math.floor(d / step);
+        for (let j = 1; j < n; j++) { const t = j / n; dense.push([ax + (p[i] - ax) * t, ay + (p[i + 1] - ay) * t, ap + (p[i + 2] - ap) * t]); }
+      }
+      dense.push([p[i], p[i + 1], p[i + 2]]);
+    }
+    const pieces = [];
+    let cur = [];
+    for (const q of dense) {
+      if (Math.hypot(q[0] - x, q[1] - y) <= r) { if (cur.length) pieces.push(cur); cur = []; } else cur.push(q);
+    }
+    if (cur.length) pieces.push(cur);
+    return pieces.filter(pc => pc.length > 1).map(pc => Object.assign({}, s, { p: pc.flatMap(q => [+q[0].toFixed(1), +q[1].toFixed(1), +q[2].toFixed(2)]) }));
+  },
+  // 지우개 크기를 보여 주는 동그라미 (마우스·펜슬이 가리키는 곳)
+  ring(e) {
+    let el = this.ringEl;
+    if (!e) { if (el) el.style.display = 'none'; return; }
+    if (!el) { el = this.ringEl = h('div', { class: 'ink-ring' }); document.body.append(el); }
+    const d = this.eraserR * 2;
+    Object.assign(el.style, { display: 'block', width: d + 'px', height: d + 'px', left: e.clientX - d / 2 + 'px', top: e.clientY - d / 2 + 'px' });
   },
   hits(s, x, y, rad) {
     const p = s.p, r = rad + s.w / 2;
@@ -242,12 +288,13 @@ const Ink = {
   /* ---------- 켜기·도구 ---------- */
   toggle(v = !this.on) {
     this.on = v;
+    if (!v) this.ring(null);
     if (v && Laser.on) Laser.toggle(false);
     if (v && !this.show) { this.show = true; document.body.classList.remove('ink-hidden'); this.savePrefs(); }
     document.body.classList.toggle('ink-on', v);
     App.renderToolbar();
   },
-  setTool(t) { this.tool = t; this.savePrefs(); App.renderToolbar(); },
+  setTool(t) { this.tool = t; if (t !== 'eraser') this.ring(null); this.savePrefs(); App.renderToolbar(); },
   setShow(v) {
     this.show = v;
     document.body.classList.toggle('ink-hidden', !v);
@@ -298,6 +345,9 @@ const Ink = {
       h('div', { class: 'menu-label' }, '굵기'),
       h('div', { class: 'pop-range' },
         h('input', { type: 'range', min: tool === 'hl' ? 6 : 1, max: tool === 'hl' ? 40 : 12, step: .5, value: o.w, oninput: e => { o.w = +e.target.value; wVal.textContent = o.w + 'px'; this.savePrefs(); } }), wVal),
+      h('div', { class: 'menu-label' }, '지우개 방식'),
+      h('button', { class: 'menu-item check' + (this.eraseMode === 'part' ? ' on' : ''), onclick: () => { this.eraseMode = 'part'; this.savePrefs(); re(); } }, '닿은 부분만 지우기'),
+      h('button', { class: 'menu-item check' + (this.eraseMode === 'stroke' ? ' on' : ''), onclick: () => { this.eraseMode = 'stroke'; this.savePrefs(); re(); } }, '닿은 획 통째로 지우기'),
       h('div', { class: 'menu-label' }, '지우개 크기'),
       h('div', { class: 'pop-range' },
         h('input', { type: 'range', min: 4, max: 40, value: this.eraserR, oninput: e => { this.eraserR = +e.target.value; eVal.textContent = this.eraserR + 'px'; this.savePrefs(); } }), eVal),
@@ -315,7 +365,7 @@ const Ink = {
     const out = [h('button', { class: 'tb outlined' + (this.on ? ' on' : ''), title: '펜슬·마우스로 노트 위에 필기 (손가락은 스크롤)', onclick: () => this.toggle() }, '✏️ 필기')];
     if (this.on) {
       out.push(
-        T('pen', '펜', '펜 (펜슬 압력 반영)'), T('hl', '형광펜', '형광펜 (글씨 아래에 깔림)'), T('eraser', '지우개', '닿은 획을 통째로 지움'),
+        T('pen', '펜', '펜 (펜슬 압력 반영)'), T('hl', '형광펜', '형광펜 (글씨 아래에 깔림)'), T('eraser', this.eraseMode === 'part' ? '지우개' : '지우개(획)', this.eraseMode === 'part' ? '닿은 부분만 지움 (방식·크기는 ▾ 메뉴)' : '닿은 획을 통째로 지움 (방식·크기는 ▾ 메뉴)'),
         h('button', { class: 'tb', title: '색 · 굵기 · 지우개 크기 · 필기 여백 · 모두 지우기', onclick: e => this.menu(e.currentTarget) },
           h('span', { class: 'laser-dot', style: { background: this.tool === 'eraser' ? '#fff' : o.c, width: '14px', height: '14px' } }), '▾'),
         h('button', { class: 'tb', id: 'ink-undo', title: '되돌리기 (⌘Z)', disabled: !Editor.hist.undo.length, onclick: () => { Editor.undo(); this.updateUndo(); } }, '↶'),
