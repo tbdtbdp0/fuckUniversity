@@ -6,7 +6,7 @@
 
 function buildPrompt(course, chapter) {
   return `너는 대학 수업 자료를 시험 공부용 노트로 정리하는 조교다.
-내가 첨부한 수업 자료(PDF·슬라이드·텍스트)를 아래 [정리 규정]과 [출력 형식]을 반드시 지켜서 HTML 파일 하나로 정리해줘.
+내가 첨부한 수업 자료(PDF·슬라이드·텍스트)를 아래 [정리 규정]과 [출력 형식]·[figure 이미지 크롭]을 반드시 지켜서 HTML 파일 하나로 정리해줘.
 
 수업명: ${course || '(자료에서 파악해서 기재)'}
 챕터: ${chapter || '(자료에서 파악해서 기재)'}
@@ -17,7 +17,7 @@ function buildPrompt(course, chapter) {
 3. 이 노트만 보고도 시험 공부가 가능해야 함. 수업 자료의 내용을 빠뜨리지 말 것.
 4. 수업 자료의 내용을 임의로 변형·추가·삭제하지 말 것. 자료에 없는 내용 지어내지 말 것.
 5. 도표·그래프·그림 등 figure도 이론의 예시·근거 자료로서 포함. figure가 무엇을 보여주는지 해석을 반드시 작성.
-   figure 사진 자체는 내가 나중에 직접 삽입하므로, 아래 형식의 figure 블록으로 자리만 만들고 해석을 적을 것.
+   figure 사진은 아래 [figure 이미지 크롭] 규정대로 자료에서 직접 잘라서 figure 블록 안에 넣고, 해석을 적을 것.
    - figure 블록은 실제 사진·그래프·도식·그림에만 사용. 글만 있는 슬라이드, 목록, 표는 figure로 만들지 말고 텍스트 블록에 옮길 것. 표는 <table>로 직접 작성.
    - 한 가지 내용을 함께 설명하는 여러 그림(예: Figure 3.2a·b, 실험 전·후)은 figure 블록 하나로 묶고, data-caption에 모두 적을 것.
 6. 줄바꿈 원칙:
@@ -26,8 +26,9 @@ function buildPrompt(course, chapter) {
    - 목표: 내용이 화면 폭 때문에 어중간하게 잘려 흐름이 끊기지 않게 하는 것.
 
 [출력 형식] — 내가 쓰는 노트 사이트가 이 형식을 그대로 읽어들이므로 정확히 지킬 것.
-- 완전한 HTML 문서 하나를 코드 블록 하나로 출력. 설명 문장은 코드 블록 밖에 쓰지 말 것.
-- <style>, <script>, class, 외부 리소스, <img> 사용 금지. 꾸미기는 사이트가 알아서 함.
+- 결과는 완전한 HTML 문서 하나. 전달 방법은 [figure 이미지 크롭]의 "출력 방법"을 따를 것.
+- <style>, <script>, class, 외부 리소스(외부 링크 이미지 포함) 사용 금지. 꾸미기는 사이트가 알아서 함.
+- <img>는 figure 블록 안에서, src가 data:image/png 또는 data:image/jpeg(base64)인 경우에만 사용 가능.
 - 전체를 <article data-studynote="1" data-course="수업명" data-chapter="챕터 제목"> 으로 감쌀 것.
 - 그 안에 <section data-block="..."> 블록을 순서대로 나열. 블록 종류는 3가지:
 
@@ -45,8 +46,10 @@ function buildPrompt(course, chapter) {
 
   (2) figure 블록: <section data-block="figure" data-caption="Figure 3.2 삼투압 그래프 (슬라이드 14)">
       - data-caption은 사진 아래 그림 제목으로도 쓰이므로 "그림 번호 → 그림 이름 → (슬라이드·페이지 위치)" 순서로 적을 것.
-        내가 어떤 그림을 넣어야 하는지 찾을 수 있게 위치는 반드시 포함. 여러 그림을 묶었으면 예: "Figure 3.2a·b 삼투압 실험 전·후 (슬라이드 14–15)"
-      - 안에는 텍스트 블록과 똑같이 <div data-lang="ko">해석</div> <div data-lang="en">원문 캡션·설명</div>.
+        원본과 대조할 수 있게 위치는 반드시 포함. 여러 그림을 묶었으면 예: "Figure 3.2a·b 삼투압 실험 전·후 (슬라이드 14–15)"
+      - 맨 앞에 잘라낸 그림 <img src="data:image/png;base64,..." alt="Figure 3.2">를 넣을 것 (<div>로 감싸지 말고 section 바로 아래).
+        여러 그림을 묶었으면 <img>를 순서대로 여러 개. 사이트가 한 블록 안에 나란히 보여줌.
+      - 그 뒤에 텍스트 블록과 똑같이 <div data-lang="ko">해석</div> <div data-lang="en">원문 캡션·설명</div>.
 
   (3) 여백 블록: <section data-block="space" data-height="120"></section>
       - 직접 풀어봐야 하는 문제·계산 뒤 등 필기 공간이 필요한 곳에만 사용. (없어도 됨)
@@ -55,7 +58,22 @@ function buildPrompt(course, chapter) {
 - 핵심 키워드는 <b>, 시험에 나올 만한 가장 중요한 부분은 <mark>로 표시.
 - 수식은 일반 텍스트와 <sub> <sup>로 표기.
 
-[형식 예시]
+[figure 이미지 크롭]
+- 코드 실행(Python 등)이 가능하면 반드시 이 방법으로 그림을 직접 잘라 넣을 것.
+  1. 첨부 자료의 해당 페이지를 이미지로 렌더링 (예: PyMuPDF page.get_pixmap(dpi=200)). 슬라이드 파일이면 PDF로 변환 후 렌더링하거나 내장 이미지 추출.
+  2. figure 영역만 잘라냄: 그림 본체 + 축·범례·라벨·(a)(b) 표시까지 포함, 슬라이드 제목·본문 글·쪽 번호·로고·머리말/꼬리말은 제외. 사방 여백은 약간(10px 안팎)만.
+     벡터 도형으로 그려진 그림도 있으므로 내장 이미지 추출에만 의존하지 말고, 렌더링한 페이지에서 좌표로 잘라낼 것.
+  3. 잘라낸 결과를 직접 열어서 확인: 그림이 잘리거나 다른 그림·본문이 섞였으면 좌표를 고쳐서 다시 자를 것.
+  4. 긴 변 최대 1600px로 줄임. 그래프·도식·글자가 있는 그림은 PNG, 사진은 JPEG(품질 85).
+  5. base64로 인코딩해서 <img src="data:image/png;base64,...">로 figure 블록에 넣음.
+- 출력 방법:
+  - 이미지를 넣었으면 HTML이 매우 길어지므로 채팅에 코드를 출력하지 말고, 코드로 .html 파일을 만들어 다운로드 링크로 줄 것.
+    분량이 많아도 나누지 말고 파일 하나로. 파일 이름은 "챕터 제목.html".
+  - 코드 실행이 불가능할 때만: <img> 없이 figure 블록(캡션+해석)만 만들고, 완전한 HTML 문서 하나를 코드 블록 하나로 출력. 설명 문장은 코드 블록 밖에 쓰지 말 것.
+    이 경우 그림은 내가 나중에 직접 넣음.
+- 몇몇 그림만 자르기에 실패했으면 그 figure 블록만 <img> 없이 두고, 파일을 준 뒤 실패한 그림 목록을 짧게 알려줄 것.
+
+[형식 예시] — 예시의 base64는 생략 표시이며, 실제로는 전체 base64를 넣을 것.
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><title>챕터 제목</title></head>
 <body>
@@ -81,6 +99,7 @@ function buildPrompt(course, chapter) {
     </div>
   </section>
   <section data-block="figure" data-caption="Figure 3.4 용액 농도에 따른 적혈구 변화 (슬라이드 12)">
+    <img src="data:image/png;base64,iVBORw0KGgo...(생략)" alt="Figure 3.4">
     <div data-lang="ko"><ul><li>고장액: 물 유출 → 세포 수축(crenation)</li><li>저장액: 물 유입 → 용혈(lysis)</li></ul></div>
     <div data-lang="en"><ul><li>Hypertonic: water leaves the cell, which shrivels (crenation).</li><li>Hypotonic: water enters the cell, which bursts (lysis).</li></ul></div>
   </section>
@@ -99,7 +118,7 @@ function buildPrompt(course, chapter) {
 </article>
 </body></html>
 
-분량이 길어서 한 번에 다 못 쓰면, 임의로 요약하지 말고 "1/3" 처럼 여러 번에 나눠서 출력해줘. 나눈 각 조각도 위 형식을 지킨 완전한 HTML 문서여야 함.`;
+분량이 길어도 임의로 요약하지 말 것. (코드 블록으로 출력하는 경우에만) 한 번에 다 못 쓰면 "1/3" 처럼 여러 번에 나눠서 출력하고, 나눈 각 조각도 위 형식을 지킨 완전한 HTML 문서여야 함.`;
 }
 
 /* ---------- AI HTML → 블록 ---------- */
@@ -110,11 +129,22 @@ function newBlock(type, extra) {
   return Object.assign(b, extra);
 }
 
+// AI가 잘라 넣은 그림: data:image/(png|jpeg|webp|gif);base64 만 받음 (외부 링크·SVG는 무시)
+const IMG_DATA_RE = /^data:image\/(png|jpe?g|webp|gif);base64,[a-z0-9+/=\s]+$/i;
+function figImagesOf(sec) {
+  const ok = [], bad = [];
+  for (const img of sec.querySelectorAll('img')) {
+    const src = (img.getAttribute('src') || '').trim();
+    (IMG_DATA_RE.test(src) ? ok : bad).push(src.replace(/\s+/g, ''));
+  }
+  return { ok, bad: bad.length };
+}
+
 function parseAIHtml(text) {
   text = (text || '').trim().replace(/^```[a-zA-Z]*\s*\n/, '').replace(/\n```\s*$/, '');
   const doc = new DOMParser().parseFromString(text, 'text/html');
   const art = doc.querySelector('[data-studynote]') || doc.body;
-  const out = { course: (art.dataset.course || '').trim(), title: (art.dataset.chapter || doc.title || '').trim(), blocks: [], structured: false };
+  const out = { course: (art.dataset.course || '').trim(), title: (art.dataset.chapter || doc.title || '').trim(), blocks: [], structured: false, imgCount: 0, imgSkipped: 0 };
   const langHtml = (sec, lang) => {
     const els = [...sec.children].filter(c => c.dataset.lang === lang);
     return sanitize(els.map(e => e.innerHTML).join(''));
@@ -131,7 +161,13 @@ function parseAIHtml(text) {
         ko: hasLang ? langHtml(s, 'ko') : sanitize(s.innerHTML),
         en: hasLang ? langHtml(s, 'en') : '',
       });
-      if (b.type === 'image') b.figLabel = s.dataset.caption || '';
+      if (b.type === 'image') {
+        b.figLabel = s.dataset.caption || '';
+        const { ok, bad } = figImagesOf(s);
+        if (ok.length) b._imgData = ok; // 불러오기 때 Blob으로 저장 (storeParsedImages)
+        out.imgCount += ok.length;
+        out.imgSkipped += bad;
+      } else out.imgSkipped += s.querySelectorAll('img').length; // figure 밖 그림은 안 씀
       if (s.hasAttribute('data-fold')) { b.fold = true; b.foldLabel = s.dataset.fold || ''; b.collapsed = true; }
       // 큰 단원 시작: 여기서 쪽 나눔 (맨 첫 블록은 무시)
       if (s.hasAttribute('data-break') && s.dataset.break !== '0' && out.blocks.length) b.breakBefore = true;
@@ -150,6 +186,21 @@ function parseAIHtml(text) {
     flush();
   }
   return out;
+}
+
+// parseAIHtml이 붙여 둔 그림(dataURL)을 이미지 저장소에 넣고 블록에 연결. 실패한 장 수를 돌려줌
+async function storeParsedImages(blocks) {
+  let fail = 0;
+  for (const b of blocks) {
+    if (!b._imgData) continue;
+    const ids = [];
+    for (const url of b._imgData) {
+      try { ids.push(await Images.add(dataURLToBlob(url))); } catch (e) { console.error(e); fail++; }
+    }
+    delete b._imgData;
+    if (ids.length) setImgs(b, [...imgsOf(b), ...ids]);
+  }
+  return fail;
 }
 
 /* ---------- AI 프롬프트 프리셋 ----------
@@ -283,7 +334,7 @@ function openPromptModal() {
       h('ol', { class: 'steps' },
         h('li', null, '아래 프롬프트를 복사'),
         h('li', null, 'AI(Claude, ChatGPT 등)에 수업 자료 파일을 첨부하고 프롬프트 붙여넣기'),
-        h('li', null, 'AI가 준 HTML을 파일로 저장하거나 코드를 복사'),
+        h('li', null, 'AI가 준 .html 파일을 내려받기 (그림을 잘라 넣으려면 코드 실행이 되는 AI여야 함. 안 되면 코드만 복사)'),
         h('li', null, '편집 모드 → "AI 정리 불러오기"에 넣기')),
       h('div', { class: 'row' },
         h('label', { class: 'field' }, h('span', null, '수업명 (선택)'), course),
@@ -311,8 +362,12 @@ function openImportAI() {
   const info = h('div', { class: 'hint' }, '');
   const append = h('input', { type: 'checkbox' });
   let parsed = null, timer;
+  // 그림이 든 HTML은 수 MB라서 글 칸에 다 넣으면 버벅임 → 큰 파일은 따로 들고 칸에는 안내만
+  let fileText = null;
+  const BIG = 300 * 1024;
+  const source = () => fileText != null ? fileText : ta.value;
   const reparse = () => {
-    parsed = ta.value.trim() ? parseAIHtml(ta.value) : null;
+    parsed = source().trim() ? parseAIHtml(source()) : null;
     if (!parsed) { info.textContent = ''; info.className = 'hint'; return; }
     if (parsed.course && !course.value) course.value = parsed.course;
     if (parsed.title && !title.value) title.value = parsed.title;
@@ -320,9 +375,23 @@ function openImportAI() {
     info.className = 'hint ' + (parsed.blocks.length ? (parsed.structured ? 'ok' : '') : 'bad');
     info.textContent = !parsed.blocks.length ? '읽을 수 있는 내용이 없음'
       : `블록 ${parsed.blocks.length}개 인식 (텍스트 ${n('text')} · figure ${n('image')} · 여백 ${n('space')})`
+      + (n('image') ? ` · 그림 ${parsed.imgCount}장 포함 (그림 없는 figure ${parsed.blocks.filter(b => b.type === 'image' && !b._imgData).length}개)` : '')
+      + (parsed.imgSkipped ? ` · 못 쓰는 그림 ${parsed.imgSkipped}장 무시 (외부 링크이거나 figure 밖)` : '')
       + (parsed.structured ? '' : ' — 사이트 형식이 아니라서 제목 기준으로 나눔. 영어 칸은 비어 있음.');
   };
-  ta.oninput = () => { clearTimeout(timer); timer = setTimeout(reparse, 250); };
+  // 아주 긴 HTML을 붙여넣으면 칸에 다 넣지 않고 파일처럼 다룸
+  ta.onpaste = e => {
+    const t = e.clipboardData && e.clipboardData.getData('text/plain');
+    if (!t || t.length <= BIG) return;
+    e.preventDefault();
+    fileText = t;
+    ta.value = `[붙여넣은 HTML] ${(t.length / 1048576).toFixed(1)}MB\n내용이 길어서 여기에는 표시하지 않음. 이 칸을 고치면 붙여넣은 내용 대신 칸 내용을 씀.`;
+    reparse();
+  };
+  ta.oninput = () => {
+    if (fileText != null) fileText = null; // 직접 고치기 시작하면 파일 대신 칸 내용 사용
+    clearTimeout(timer); timer = setTimeout(reparse, 250);
+  };
   const m = openModal({
     title: 'AI 정리 불러오기', wide: true,
     body: h('div', null, dl,
@@ -331,8 +400,12 @@ function openImportAI() {
         h('button', { class: 'btn', onclick: async () => {
           const [f] = await pickFile('.html,.htm,.txt,text/html');
           if (!f) return;
-          ta.value = await f.text();
-          if (!title.value && !/data-chapter/.test(ta.value)) title.value = f.name.replace(/\.[^.]+$/, '');
+          const text = await f.text();
+          if (text.length > BIG) {
+            fileText = text;
+            ta.value = `[파일 불러옴] ${f.name} (${(f.size / 1048576).toFixed(1)}MB)\n그림이 들어 있어 내용이 길어서 여기에는 표시하지 않음. 이 칸을 고치면 파일 대신 칸 내용을 씀.`;
+          } else { fileText = null; ta.value = text; }
+          if (!title.value && !/data-chapter/.test(text)) title.value = f.name.replace(/\.[^.]+$/, '');
           reparse();
         } }, '② .html 파일 선택')),
       h('label', { class: 'field' }, h('span', null, 'HTML 코드'), ta), info,
@@ -345,6 +418,8 @@ function openImportAI() {
       { label: '불러오기', kind: 'primary', onclick: async () => {
         reparse();
         if (!parsed || !parsed.blocks.length) { toast('불러올 내용이 없음'); return; }
+        const fail = await storeParsedImages(parsed.blocks);
+        if (fail) toast(`그림 ${fail}장은 저장하지 못함 (파일이 깨졌거나 저장 공간 부족)`);
         if (append.checked && S.note) {
           S.note.blocks.push(...parsed.blocks);
           Editor.touch();
