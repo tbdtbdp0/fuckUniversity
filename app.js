@@ -285,7 +285,8 @@ async function dataUsage() {
   await Editor.flush();
   const MB = n => (n / 1048576).toFixed(1) + 'MB';
   const sizes = new Map();
-  for (const rec of await DB.getAll('images')) sizes.set(rec.id, rec.blob ? rec.blob.size : 0);
+  if (DB.sizes) for (const [id, n] of Object.entries(await DB.sizes('images'))) sizes.set(id, n); // 맥 앱: 파일 크기만
+  else for (const rec of await DB.getAll('images')) sizes.set(rec.id, rec.blob ? rec.blob.size : 0);
   const textBytes = o => new Blob([JSON.stringify(o)]).size;
   const coverBytes = S.courses.reduce((a, c) => a + (c.coverImg ? c.coverImg.length : 0), 0);
   let total = textBytes(S.courses) - coverBytes;
@@ -365,10 +366,16 @@ function importSettings(d) {
 function infoPane() {
   const sec = (title, items) => [h('h4', { class: 'info-h' }, title), h('ul', { class: 'info-box' }, items.map(t => h('li', null, t)))];
   return [
-    sec('데이터 저장', [
+    NATIVE ? sec('데이터 저장 (맥 앱)', [
+      '모든 수업·노트·이미지는 이 맥의 폴더에 파일로 저장됩니다: ' + (S.dataFolder || '문서/슝터디 데이터'),
+      '노트는 notes 폴더에 노트마다 .json 파일 하나, 그림은 images 폴더에 원본 그림 파일로 들어 있습니다. 폴더째 복사하면 그대로 백업이 됩니다.',
+      '화면·타이머 등 꾸미기 설정은 앱 안에 따로 저장됩니다. 다른 기기로 옮길 때는 "전체 백업" 파일을 쓰세요.',
+      '웹사이트에 있던 노트는 웹에서 "전체 백업" → 앱에서 "파일 열기"로 옮깁니다.'])
+    : sec('데이터 저장', [
       '모든 수업·노트·이미지는 서버가 아니라 지금 쓰는 브라우저 저장소(IndexedDB)에만 저장됩니다.',
       '브라우저의 방문 기록·웹사이트 데이터를 지우거나, 저장 공간이 부족해 브라우저가 정리하면 노트도 함께 날아갈 수 있습니다. 시크릿(사생활 보호) 창에서는 창을 닫으면 사라집니다.',
       '다른 기기·다른 브라우저와는 자동으로 공유되지 않습니다. 옮기려면 백업 파일을 쓰세요.']),
+    NATIVE ? h('div', { class: 'pop-row', style: { margin: '8px 0 0' } }, h('button', { class: 'btn', onclick: () => DB.openFolder() }, '데이터 폴더 열기')) : null,
     sec('용량과 속도', [
       '이미지가 많은 노트가 쌓이면 사이트가 느려지거나 버벅일 수 있습니다.',
       '끝난 과목은 "수업 파일로 저장"으로 따로 보관한 뒤 사이트에서 지우고, 필요할 때 다시 불러오는 방식을 권장합니다.']),
@@ -430,6 +437,7 @@ const App = {
     if (old.length) DB.putMany('notes', old).catch(() => { });
     Editor.init();
     Laser.init();
+    Ink.init();
     Study.initPager();
     $('#page').addEventListener('click', e => Study.onClick(e));
     $('#sb-dim').addEventListener('click', () => this.toggleSidebar(false));
@@ -442,6 +450,7 @@ const App = {
     Timer.init();
     Buddy.init();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
+    if (NATIVE) DB.folder().then(f => { S.dataFolder = f; }).catch(() => { });
     Images.gc(S.notes).catch(() => { });
   },
 
@@ -491,6 +500,7 @@ const App = {
     Editor.flush();
     S.mode = mode;
     if (mode !== 'study' && Laser.on) Laser.toggle(false);
+    if (mode !== 'study' && Ink.on) { Ink.on = false; document.body.classList.remove('ink-on'); }
     savePrefs();
     this.render();
   },

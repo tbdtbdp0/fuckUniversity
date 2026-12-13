@@ -478,6 +478,15 @@ body.blk-dragging, body.blk-dragging * { cursor: grabbing !important; user-selec
 /* ---------- laser ---------- */
 #laser { position: fixed; inset: 0; width: 100vw; height: 100dvh; pointer-events: none; z-index: 60; }
 body.laser-on #scroller { cursor: crosshair; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* ---------- 필기 레이어 (ink.js): 블록 왼쪽 위 기준 CSS px. 100×100 상자에서 넘쳐서 그림 ---------- */
+.sblk { position: relative; }
+svg.ink { position: absolute; left: 0; top: 0; width: 100px; height: 100px; overflow: visible; pointer-events: none; z-index: 2; }
+svg.ink .ink-hl { opacity: .38; mix-blend-mode: multiply; }
+body.ink-hidden svg.ink { display: none; }
+.sblk.has-fold:not(.open) > svg.ink { display: none; }
+body.ink-on #scroller { cursor: crosshair; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body.ink-on .study .space { outline: 1px dashed #cfccc3; outline-offset: -1px; }
+@media print { svg.ink .ink-hl { mix-blend-mode: normal; } }
 
 /* ---------- print ---------- */
 #print-root { display: none; }

@@ -170,7 +170,7 @@ const Study = {
   build(note, o) {
     return (o.blocks || note.blocks).map(b => {
       const lang = b.vlang || (b.type === 'image' && figDef('vlang')) || o.lang;
-      const el = h('div', { class: `sblk sblk-${b.type} lang-${lang}` + (o.print && b.breakBefore ? ' pb-before' : ''), dataset: { id: b.id },
+      const el = h('div', { class: `sblk sblk-${b.type} lang-${lang}` + (b.fold ? ' has-fold' : '') + (o.print && b.breakBefore ? ' pb-before' : ''), dataset: { id: b.id },
         style: { fontSize: b.vsize ? b.vsize + '%' : null, lineHeight: b.vlh || null } });
       const body = [];
       if (b.type === 'space') {
@@ -190,7 +190,7 @@ const Study = {
         }
         body.push(...figLayout(b, fig, t).filter(Boolean));
       }
-      if (!b.fold) { el.append(...body); return el; }
+      if (!b.fold) { el.append(...body); Ink.attach(el, b); return el; }
       const open = o.print ? (o.expand || !b.collapsed) : !b.collapsed;
       el.classList.toggle('open', open);
       el.append(
@@ -200,6 +200,7 @@ const Study = {
           Editor.touch();
         } }, h('span', { class: 'chev' }, '▶'), b.foldLabel || '접힌 내용'),
         h('div', { class: 'fold-body' }, body));
+      Ink.attach(el, b);
       return el;
     });
   },
@@ -294,7 +295,7 @@ const Study = {
     let st = null;
     sc.addEventListener('touchstart', e => {
       st = null;
-      if (!on() || e.touches.length !== 1 || (Laser.on && Laser.blocked)) return;
+      if (!on() || e.touches.length !== 1 || (Laser.on && Laser.blocked) || (Ink.on && Ink.blocked)) return;
       if (e.target.closest('.gal-track, table, input, textarea, .pop, .blk-tools, .gal-ctl, .space-grip')) return;
       // 편집 중인 글 칸에서 밀면 글자 선택이 먼저
       const ed = e.target.closest('[contenteditable]');
@@ -309,7 +310,7 @@ const Study = {
       if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.6) e.preventDefault();
     }, { passive: false });
     sc.addEventListener('touchend', e => {
-      if (!st || Laser.dragged || (Laser.on && Laser.blocked)) return;
+      if (!st || Laser.dragged || (Laser.on && Laser.blocked) || (Ink.on && Ink.blocked)) return;
       const t = e.changedTouches[0], dx = t.clientX - st.x, dy = t.clientY - st.y;
       st = null;
       if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.6 && getSelection().isCollapsed) this.goPage(S.pageIdx + (dx < 0 ? 1 : -1));
@@ -388,6 +389,8 @@ const Study = {
       hasFold ? [h('span', { class: 'tb-sep' }),
         h('button', { class: 'tb', onclick: () => this.foldAll(true) }, '모두 접기'),
         h('button', { class: 'tb', onclick: () => this.foldAll(false) }, '모두 펴기')] : null,
+      h('span', { class: 'tb-sep' }),
+      ...Ink.toolbar(),
       h('span', { class: 'tb-sep' }),
       h('button', { class: 'tb outlined' + (Laser.on ? ' on' : ''), title: '그은 선이 잠깐 보였다가 사라짐', onclick: () => Laser.toggle() }, '레이저펜'),
       h('button', { class: 'tb', title: '레이저펜 색 · 굵기', onclick: e => Laser.menu(e.currentTarget) },
@@ -483,6 +486,7 @@ const Laser = {
 
   toggle(v = !this.on) {
     this.on = v;
+    if (v && Ink.on) { Ink.on = false; document.body.classList.remove('ink-on'); } // 필기와 레이저펜은 하나만
     document.body.classList.toggle('laser-on', v);
     App.renderToolbar();
   },

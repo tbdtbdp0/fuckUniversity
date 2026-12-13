@@ -1,7 +1,28 @@
 'use strict';
 
-// IndexedDB: courses(수업) / notes(챕터 노트) / images(figure 원본 Blob)
-const DB = (() => {
+// 저장소: courses(수업) / notes(챕터 노트) / images(figure 원본 Blob)
+// 맥 앱(desktop/)에서는 preload가 window.nativeStore를 열어 줌 → 문서 폴더에 파일로 저장.
+// 웹에서는 브라우저 IndexedDB. 둘 다 아래와 같은 모양(get/getAll/keys/put/putMany/del/clear)이라 나머지 코드는 그대로.
+const NATIVE = !!window.nativeStore;
+const DB = NATIVE ? (() => {
+  const N = window.nativeStore;
+  // 이미지 Blob은 그대로 못 넘기므로 바이트로 바꿔서 주고받음
+  const out = async (s, v) => s === 'images' && v && v.blob ? { id: v.id, type: v.type || v.blob.type, data: new Uint8Array(await v.blob.arrayBuffer()) } : v;
+  const back = (s, v) => s === 'images' && v ? { id: v.id, type: v.type, blob: new Blob([v.data], { type: v.type }) } : v;
+  return {
+    native: true,
+    get: async (s, id) => back(s, await N.get(s, id)),
+    getAll: async s => (await N.getAll(s)).map(v => back(s, v)),
+    keys: s => N.keys(s),
+    put: async (s, v) => N.put(s, await out(s, v)),
+    putMany: async (s, arr) => N.putMany(s, await Promise.all(arr.map(v => out(s, v)))),
+    del: (s, id) => N.del(s, id),
+    clear: s => N.clear(s),
+    sizes: s => N.sizes(s),         // 파일을 읽지 않고 크기만 (용량 계산용)
+    folder: () => N.folder(),       // 저장 폴더 경로
+    openFolder: () => N.openFolder(),
+  };
+})() : (() => {
   let dbp;
   function open() {
     if (dbp) return dbp;
